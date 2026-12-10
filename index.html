@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4E78">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Horas">
+<title>Controle de Horas</title>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.39.0/lib/msal-browser.min.js"></script>
+<style>
+  :root{
+    --azul:#1F4E78; --azul2:#2E6DA4; --fundo:#F3F5F8; --card:#fff; --txt:#1d2430; --sub:#6b7480;
+    --borda:#e3e7ec; --verde:#2e7d32; --verdeBg:#e6f4e7; --amarelo:#8a6d00; --amareloBg:#fff4cc;
+    --vermelho:#b3261e; --vermelhoBg:#fde7e6; --cinzaBg:#eef0f3;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--fundo);color:var(--txt);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  header{position:sticky;top:0;z-index:5;background:var(--azul);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px}
+  header .linha{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  header h1{font-size:18px;margin:0;font-weight:700}
+  header select{font-size:15px;border:0;border-radius:10px;padding:7px 10px;background:#ffffff22;color:#fff}
+  header select option{color:#000}
+  main{padding:14px 14px 100px;max-width:560px;margin:0 auto}
+  .card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px #0000000f}
+  .card h2{font-size:15px;margin:0 0 12px;color:var(--azul);text-transform:uppercase;letter-spacing:.3px}
+  label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+  input,select.campo{width:100%;font-size:18px;padding:12px;border:1px solid var(--borda);border-radius:12px;background:#fff;color:var(--txt);-webkit-appearance:none;appearance:none;min-height:50px}
+  .grade2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{display:block;width:100%;font-size:17px;font-weight:600;border:0;border-radius:14px;padding:15px;margin-top:14px;background:var(--azul);color:#fff;cursor:pointer}
+  .btn.sec{background:var(--cinzaBg);color:var(--txt)}
+  .btn.peq{display:inline-block;width:auto;font-size:14px;padding:8px 12px;margin:0}
+  .btn:disabled{opacity:.5}
+  .grande{font-size:30px;font-weight:800;color:var(--azul);margin:2px 0}
+  .sub{color:var(--sub);font-size:13px}
+  .lin{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--borda);gap:10px}
+  .lin:last-child{border-bottom:0}
+  .lin b{white-space:nowrap}
+  .barra{height:10px;background:var(--cinzaBg);border-radius:6px;overflow:hidden;margin:8px 0 4px}
+  .barra i{display:block;height:100%;background:var(--azul2);border-radius:6px}
+  .tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px}
+  .t-Pago{background:var(--verdeBg);color:var(--verde)}
+  .t-Pago-parcial{background:var(--amareloBg);color:var(--amarelo)}
+  .t-Em-aberto{background:var(--vermelhoBg);color:var(--vermelho)}
+  .t-A-emitir,.t-Normal{background:var(--cinzaBg);color:var(--sub)}
+  .t-Sábado{background:#fde9d9;color:#9a4d0f}
+  .t-Domingo,.t-Feriado{background:#f9d6c8;color:#8a2c0b}
+  .nota{border:1px solid var(--borda);border-radius:14px;padding:12px;margin-bottom:10px}
+  .nota .topo{display:flex;justify-content:space-between;align-items:center}
+  .dia{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--borda);cursor:pointer}
+  .dia:last-child{border-bottom:0}
+  nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--borda);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+  nav button{flex:1;border:0;background:none;padding:10px 0 12px;font-size:12px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
+  nav button span{font-size:22px;line-height:1}
+  nav button.ativo{color:var(--azul);font-weight:700}
+  .aviso{position:fixed;left:14px;right:14px;bottom:calc(80px + env(safe-area-inset-bottom));background:#222;color:#fff;padding:13px 16px;border-radius:12px;font-size:15px;z-index:20;opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none}
+  .aviso.on{opacity:1;transform:none}
+  .aviso.erro{background:var(--vermelho)}
+  .carregando{position:fixed;inset:0;background:#ffffffb0;display:none;align-items:center;justify-content:center;z-index:30;font-weight:600;color:var(--azul)}
+  .carregando.on{display:flex}
+  .centro{text-align:center}
+  .oculto{display:none!important}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:7px 4px;border-bottom:1px solid var(--borda);text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--sub);font-weight:600}
+  .rolar{overflow-x:auto}
+  .modal{position:fixed;inset:0;background:#0006;display:none;align-items:flex-end;z-index:25}
+  .modal.on{display:flex}
+  .modal .caixa{background:#fff;width:100%;max-width:560px;margin:0 auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+  .modal h3{margin:0 0 6px;color:var(--azul)}
+</style>
+</head>
+<body>
+<header>
+  <div class="linha">
+    <h1>Controle de Horas</h1>
+    <select id="selMes" class="oculto" aria-label="Mês"></select>
+  </div>
+</header>
+
+<main>
+  <!-- Login -->
+  <section id="telaLogin" class="oculto">
+    <div class="card centro">
+      <h2>Bem-vindo</h2>
+      <p>Entre com a sua conta Microsoft para acessar a planilha no OneDrive.</p>
+      <button class="btn" id="btnLogin">Entrar com Microsoft</button>
+    </div>
+  </section>
+
+  <!-- Escolher arquivo -->
+  <section id="telaArquivo" class="oculto">
+    <div class="card">
+      <h2>Escolha a planilha</h2>
+      <div id="listaArquivos" class="sub">Procurando no OneDrive...</div>
+      <label for="buscaArq">Procurar por outro nome</label>
+      <input id="buscaArq" placeholder="Controle_de_Horas">
+      <button class="btn sec" id="btnBuscar">Procurar</button>
+    </div>
+  </section>
+
+  <!-- Dia -->
+  <section id="telaDia" class="oculto">
+    <div class="card">
+      <h2>Registrar dia</h2>
+      <label for="dData">Data</label>
+      <input type="date" id="dData" min="2026-12-01" max="2027-12-31">
+      <div class="sub" id="dTipo" style="margin-top:8px"></div>
+      <div class="grade2">
+        <div><label for="dEnt">1. Entrada</label><input type="time" id="dEnt"></div>
+        <div><label for="dIni">2. Saída p/ intervalo</label><input type="time" id="dIni"></div>
+        <div><label for="dVol">3. Volta do intervalo</label><input type="time" id="dVol"></div>
+        <div><label for="dSai">4. Saída</label><input type="time" id="dSai"></div>
+      </div>
+      <label for="dObs">Observação</label>
+      <input id="dObs" placeholder="opcional">
+      <button class="btn" id="btnSalvarDia">Salvar na planilha</button>
+      <button class="btn sec" id="btnLimparDia">Apagar este dia</button>
+    </div>
+    <div class="card" id="dResultado"></div>
+  </section>
+
+  <!-- Mês -->
+  <section id="telaMes" class="oculto">
+    <div class="card">
+      <h2>Total a receber</h2>
+      <div class="grande" id="mTotal">-</div>
+      <div class="sub">Salário fixo + horas extras</div>
+    </div>
+    <div class="card">
+      <h2>Horas extras</h2>
+      <div id="mHE"></div>
+    </div>
+    <div class="card">
+      <h2>Meta de horas extras</h2>
+      <div id="mMeta"></div>
+    </div>
+    <div class="card">
+      <h2>Contadora (separado)</h2>
+      <div id="mCont"></div>
+    </div>
+    <div class="card">
+      <h2>Dias lançados</h2>
+      <div id="mDias" class="sub"></div>
+    </div>
+  </section>
+
+  <!-- Notas -->
+  <section id="telaNotas" class="oculto">
+    <div class="card">
+      <h2>Ainda a receber</h2>
+      <div class="grande" id="nTotal">-</div>
+      <div id="nResumo"></div>
+      <button class="btn" id="btnPag">+ Lançar pagamento</button>
+      <button class="btn sec" id="btnNovaNota">+ Nova nota</button>
+    </div>
+    <div class="card">
+      <h2>Notas</h2>
+      <div id="nLista"></div>
+    </div>
+    <div class="card">
+      <h2>Pagamentos recebidos</h2>
+      <div id="nPags" class="sub"></div>
+    </div>
+  </section>
+
+  <!-- Ano -->
+  <section id="telaAno" class="oculto">
+    <div class="card">
+      <h2>Resumo dez/2026 a dez/2027</h2>
+      <div class="rolar"><table id="aTabela"></table></div>
+    </div>
+    <div class="card">
+      <h2>Conta</h2>
+      <div class="sub" id="aConta"></div>
+      <button class="btn sec" id="btnTrocarArq">Trocar planilha</button>
+      <button class="btn sec" id="btnSair">Sair</button>
+    </div>
+  </section>
+</main>
+
+<nav id="nav" class="oculto">
+  <button data-tela="Dia" class="ativo"><span>🕒</span>Dia</button>
+  <button data-tela="Mes"><span>📅</span>Mês</button>
+  <button data-tela="Notas"><span>🧾</span>Notas</button>
+  <button data-tela="Ano"><span>📊</span>Ano</button>
+</nav>
+
+<!-- Modal pagamento -->
+<div class="modal" id="mdPag">
+  <div class="caixa">
+    <h3>Lançar pagamento</h3>
+    <div class="sub">Pode ser parcial. Cada pagamento vira uma linha na planilha.</div>
+    <label for="pNF">Nota fiscal</label>
+    <select id="pNF" class="campo"></select>
+    <div class="sub" id="pFalta" style="margin-top:6px"></div>
+    <label for="pData">Data do pagamento</label>
+    <input type="date" id="pData">
+    <label for="pValor">Valor recebido (R$)</label>
+    <input id="pValor" inputmode="decimal" placeholder="0,00">
+    <label for="pObs">Observação</label>
+    <input id="pObs" placeholder="opcional">
+    <button class="btn" id="btnSalvarPag">Salvar pagamento</button>
+    <button class="btn sec" data-fechar>Cancelar</button>
+  </div>
+</div>
+
+<!-- Modal nota -->
+<div class="modal" id="mdNota">
+  <div class="caixa">
+    <h3 id="ntTitulo">Nova nota</h3>
+    <label for="ntNum">Número da NF</label>
+    <input id="ntNum" inputmode="numeric">
+    <label for="ntData">Data de emissão</label>
+    <input type="date" id="ntData">
+    <label for="ntSit">Situação</label>
+    <select id="ntSit" class="campo"><option>Emitida</option><option>A emitir</option></select>
+    <label for="ntValor">Valor da nota (R$)</label>
+    <input id="ntValor" inputmode="decimal" placeholder="0,00">
+    <label for="ntObs">Observação</label>
+    <input id="ntObs" placeholder="opcional">
+    <button class="btn" id="btnSalvarNota">Salvar nota</button>
+    <button class="btn sec" data-fechar>Cancelar</button>
+  </div>
+</div>
+
+<div class="carregando" id="carregando">Carregando...</div>
+<div class="aviso" id="aviso"></div>
+
+<script>
+/* ================= Configuração ================= */
+const CLIENT_ID = "baf8d160-fc01-4f32-89c4-70d7ad00cf25";
+const SCOPES = ["Files.ReadWrite", "User.Read"];
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const ABREV = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const PERIODO = [[2026,12]].concat([1,2,3,4,5,6,7,8,9,10,11,12].map(m=>[2027,m]));
+const NF_SHEET = "Notas Fiscais";
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+/* ================= Utilidades ================= */
+const $ = id => document.getElementById(id);
+const brl = n => (Number(n)||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const pad = n => String(n).padStart(2,"0");
+const hoje = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const serial = iso => { const [y,m,d]=iso.split("-").map(Number); return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000; };
+const deSerial = s => { const d=new Date(Date.UTC(1899,11,30)+Math.round(s)*86400000); return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth()+1)}/${d.getUTCFullYear()}`; };
+const horaParaFracao = t => { if(!t) return ""; const [h,m]=t.split(":").map(Number); return (h*60+m)/1440; };
+const fracaoParaHora = f => { if(f===""||f==null||isNaN(f)) return ""; const min=Math.round(Number(f)*1440)%1440; return `${pad(Math.floor(min/60))}:${pad(min%60)}`; };
+const hhmm = f => { const min=Math.round((Number(f)||0)*1440); return `${Math.floor(min/60)}:${pad(min%60)}`; };
+const numBR = s => { s=String(s).trim().replace(/[R$\s]/g,""); if(s.includes(",")) s=s.replace(/\./g,"").replace(",","."); return Number(s); };
+const abaDoMes = (y,m) => `${ABREV[m-1]}-${y}`;
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let avisoT;
+function aviso(msg, erro){ const a=$("aviso"); a.textContent=msg; a.className="aviso on"+(erro?" erro":""); clearTimeout(avisoT); avisoT=setTimeout(()=>a.className="aviso",3200); }
+function carregando(on){ $("carregando").classList.toggle("on",!!on); }
+
+/* ================= Login (MSAL) ================= */
+let cliente, conta;
+async function iniciarLogin(){
+  cliente = new msal.PublicClientApplication({
+    auth:{ clientId:CLIENT_ID, authority:"https://login.microsoftonline.com/consumers", redirectUri: location.origin + location.pathname },
+    cache:{ cacheLocation:"localStorage", storeAuthStateInCookie:true }
+  });
+  const r = await cliente.handleRedirectPromise();
+  if (r && r.account) cliente.setActiveAccount(r.account);
+  conta = cliente.getActiveAccount() || cliente.getAllAccounts()[0];
+  if (conta) cliente.setActiveAccount(conta);
+  return !!conta;
+}
+async function token(){
+  try { return (await cliente.acquireTokenSilent({scopes:SCOPES, account:conta})).accessToken; }
+  catch(e){ await cliente.acquireTokenRedirect({scopes:SCOPES}); throw e; }
+}
+async function graph(url, opts={}){
+  const t = await token();
+  const r = await fetch(url.startsWith("http")?url:GRAPH+url, {
+    ...opts, headers:{ "Authorization":"Bearer "+t, "Content-Type":"application/json", ...(opts.headers||{}) }
+  });
+  if (!r.ok){ let m=r.status+""; try{ const j=await r.json(); m=j.error?.message||m; }catch{} throw new Error(m); }
+  return r.status===204 ? null : r.json();
+}
+
+/* ================= Acesso à planilha ================= */
+let arquivoId = localStorage.getItem("arquivoId");
+function rangeUrl(aba, end){ return `/me/drive/items/${arquivoId}/workbook/worksheets('${encodeURIComponent(aba.replace(/'/g,"''"))}')/range(address='${end}')`; }
+const planilha = {
+  async ler(aba, end){ if (DEMO) return demo.ler(aba,end); const r = await graph(rangeUrl(aba,end)+"?$select=values,text"); return {values:r.values, text:r.text}; },
+  async escrever(aba, end, values){ if (DEMO) return demo.escrever(aba,end,values); return graph(rangeUrl(aba,end), {method:"PATCH", body:JSON.stringify({values})}); }
+};
+
+/* ================= Estado / navegação ================= */
+let telaAtual = "Dia";
+function mostrar(t){
+  ["Login","Arquivo","Dia","Mes","Notas","Ano"].forEach(x=>$("tela"+x).classList.toggle("oculto",x!==t));
+  const app = ["Dia","Mes","Notas","Ano"].includes(t);
+  $("nav").classList.toggle("oculto",!app); $("selMes").classList.toggle("oculto",!(t==="Mes"));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("ativo",b.dataset.tela===t));
+  if (app) { telaAtual=t; carregarTela(t); }
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>mostrar(b.dataset.tela));
+document.querySelectorAll("[data-fechar]").forEach(b=>b.onclick=()=>b.closest(".modal").classList.remove("on"));
+
+PERIODO.forEach(([y,m])=>{ const o=document.createElement("option"); o.value=`${y}-${m}`; o.textContent=`${ABREV[m-1]}/${y}`; $("selMes").appendChild(o); });
+(function(){ const d=new Date(); const v=`${d.getFullYear()}-${d.getMonth()+1}`; $("selMes").value = [...$("selMes").options].some(o=>o.value===v)? v : "2026-12"; })();
+$("selMes").onchange=()=>carregarTela("Mes");
+
+async function carregarTela(t){
+  carregando(true);
+  try{
+    if (t==="Dia") await carregarDia();
+    if (t==="Mes") await carregarMes();
+    if (t==="Notas") await carregarNotas();
+    if (t==="Ano") await carregarAno();
+  }catch(e){ console.error(e); aviso("Erro ao ler a planilha: "+e.message, true); }
+  finally{ carregando(false); }
+}
+
+/* ================= Tela Dia ================= */
+function linhaDoDia(iso){ const [y,m,d]=iso.split("-").map(Number); const ok=PERIODO.some(p=>p[0]===y&&p[1]===m); return ok?{aba:abaDoMes(y,m), linha:4+d, y, m, d}:null; }
+async function carregarDia(){
+  if (!$("dData").value) $("dData").value = hoje() < "2026-12-01" || hoje() > "2027-12-31" ? "2026-12-01" : hoje();
+  const p = linhaDoDia($("dData").value);
+  if (!p){ $("dTipo").textContent="Data fora do período da planilha (dez/2026 a dez/2027)."; return; }
+  const r = await planilha.ler(p.aba, `A${p.linha}:M${p.linha}`);
+  const v = r.values[0], tx = r.text[0];
+  $("dEnt").value=fracaoParaHora(v[3]); $("dIni").value=fracaoParaHora(v[4]); $("dVol").value=fracaoParaHora(v[5]); $("dSai").value=fracaoParaHora(v[6]);
+  $("dObs").value = v[12]||"";
+  $("dTipo").innerHTML = `${esc(tx[1])} · <span class="tag t-${esc(tx[2])}">${esc(tx[2])}</span>`;
+  mostrarResultadoDia(tx);
+}
+function mostrarResultadoDia(tx){
+  const he = [["Hora extra 50%",tx[9]],["Hora extra 70% (sáb)",tx[10]],["Hora extra 100% (dom/fer)",tx[11]]];
+  $("dResultado").innerHTML = `<h2>Cálculo do dia</h2>
+    <div class="lin"><span>Total trabalhado</span><b>${esc(tx[7])}</b></div>
+    <div class="lin"><span>Jornada prevista</span><b>${esc(tx[8])}</b></div>
+    ${he.map(([a,b])=>`<div class="lin"><span>${a}</span><b>${esc(b)}</b></div>`).join("")}`;
+}
+$("dData").onchange = ()=>carregarTela("Dia");
+$("btnSalvarDia").onclick = async ()=>{
+  const p = linhaDoDia($("dData").value); if(!p) return aviso("Data fora do período da planilha.", true);
+  if (!$("dEnt").value || !$("dSai").value) return aviso("Preencha pelo menos entrada e saída.", true);
+  if (!!$("dIni").value !== !!$("dVol").value) return aviso("Preencha as duas horas do intervalo (ou nenhuma).", true);
+  carregando(true);
+  try{
+    await planilha.escrever(p.aba, `D${p.linha}:G${p.linha}`, [[horaParaFracao($("dEnt").value), horaParaFracao($("dIni").value), horaParaFracao($("dVol").value), horaParaFracao($("dSai").value)]]);
+    await planilha.escrever(p.aba, `M${p.linha}`, [[$("dObs").value]]);
+    aviso("Dia salvo na planilha ✓");
+    await carregarDia();
+  }catch(e){ aviso("Não salvou: "+e.message, true); }
+  finally{ carregando(false); }
+};
+$("btnLimparDia").onclick = async ()=>{
+  const p = linhaDoDia($("dData").value); if(!p) return;
+  if (!confirm("Apagar os horários deste dia na planilha?")) return;
+  carregando(true);
+  try{ await planilha.escrever(p.aba, `D${p.linha}:G${p.linha}`, [["","","",""]]); await planilha.escrever(p.aba, `M${p.linha}`, [[""]]); aviso("Dia apagado"); await carregarDia(); }
+  catch(e){ aviso("Erro: "+e.message, true); } finally{ carregando(false); }
+};
+
+/* ================= Tela Mês ================= */
+async function carregarMes(){
+  const [y,m] = $("selMes").value.split("-").map(Number);
+  const aba = abaDoMes(y,m); const nd = new Date(y,m,0).getDate();
+  const [res, dias] = await Promise.all([ planilha.ler(aba,"O6:Q24"), planilha.ler(aba,`A5:M${4+nd}`) ]);
+  const T = res.text, V = res.values; // linha 0 = O6
+  $("mTotal").textContent = T[6][2];
+  $("mHE").innerHTML = [1,2,3].map(i=>`<div class="lin"><span>${esc(T[i][0])}<br><span class="sub">${esc(T[i][1])} h</span></span><b>${esc(T[i][2])}</b></div>`).join("")
+    + `<div class="lin"><span><b>Total horas extras</b><br><span class="sub">${esc(T[4][1])} h</span></span><b>${esc(T[4][2])}</b></div>`
+    + `<div class="lin"><span>Salário fixo</span><b>${esc(T[5][2])}</b></div>`
+    + `<div class="lin"><span>Horas trabalhadas no mês</span><b>${esc(T[0][1])}</b></div>`;
+  const pct = Math.min(1, Number(V[11][1])||0);
+  $("mMeta").innerHTML = `<div class="lin"><span>Realizado / meta</span><b>${esc(T[10][1])} / ${esc(T[9][1])}</b></div>
+    <div class="barra"><i style="width:${(pct*100).toFixed(0)}%"></i></div>
+    <div class="sub">${esc(T[11][1])} da meta · faltam ${esc(T[12][1])}</div>`;
+  $("mCont").innerHTML = `<div class="lin"><span>Base (total a receber)</span><b>${esc(T[15][2])}</b></div>
+    <div class="lin"><span>Contadora (${esc(T[16][2])})</span><b>${esc(T[17][2])}</b></div>
+    <div class="lin"><span>Total + 6% (referência)</span><b>${esc(T[18][2])}</b></div>`;
+  const lanc = dias.values.map((v,i)=>({v,t:dias.text[i],d:i+1})).filter(x=>x.v[3]!==""&&x.v[6]!=="");
+  $("mDias").innerHTML = lanc.length ? lanc.map(x=>{
+      const he = [x.t[9],x.t[10],x.t[11]].filter(s=>s&&s!=="-").join(" + ");
+      return `<div class="dia" data-d="${y}-${pad(m)}-${pad(x.d)}"><span><b>${pad(x.d)}/${pad(m)}</b> ${esc(x.t[1])}<br><span class="sub">${esc(x.t[3])}–${esc(x.t[6])}</span></span>
+      <span style="text-align:right"><b>${esc(x.t[7])}</b><br><span class="sub">${he?"extra "+esc(he):"sem extra"}</span></span></div>`; }).join("")
+    : "Nenhum dia lançado neste mês ainda.";
+  document.querySelectorAll("#mDias .dia").forEach(el=>el.onclick=()=>{ $("dData").value=el.dataset.d; mostrar("Dia"); });
+}
+
+/* ================= Tela Notas ================= */
+let notas=[], pagamentos=[];
+async function carregarNotas(){
+  const [n, p, r] = await Promise.all([ planilha.ler(NF_SHEET,"A6:I35"), planilha.ler(NF_SHEET,"K6:N205"), planilha.ler(NF_SHEET,"P5:Q14") ]);
+  notas = n.values.map((v,i)=>({linha:6+i, v, t:n.text[i]})).filter(x=>x.v[0]!=="");
+  pagamentos = p.values.map((v,i)=>({linha:6+i, v, t:p.text[i]})).filter(x=>x.v[1]!==""||x.v[2]!=="");
+  const R = r.text;
+  $("nTotal").textContent = R[4][1];
+  $("nResumo").innerHTML = `<div class="lin"><span>Notas emitidas (total)</span><b>${esc(R[0][1])}</b></div>
+    <div class="lin"><span>Já recebido</span><b>${esc(R[1][1])}</b></div>
+    <div class="lin"><span>Falta receber (emitidas)</span><b>${esc(R[2][1])}</b></div>
+    <div class="lin"><span>Notas a emitir</span><b>${esc(R[3][1])}</b></div>`;
+  $("nLista").innerHTML = notas.length ? notas.map(x=>{
+    const st = x.t[7]; const pct = Math.min(1, Number(x.v[6])||0);
+    return `<div class="nota" data-l="${x.linha}">
+      <div class="topo"><b>NF ${esc(x.t[0])}</b><span class="tag t-${esc(st.replace(/ /g,"-"))}">${esc(st)}</span></div>
+      <div class="lin"><span>Valor da nota</span><b>${esc(x.t[3])}</b></div>
+      <div class="lin"><span>Recebido</span><b>${esc(x.t[4])}</b></div>
+      <div class="lin"><span>Falta</span><b>${esc(x.t[5])}</b></div>
+      <div class="barra"><i style="width:${(pct*100).toFixed(0)}%"></i></div>
+      <div class="sub">${esc(x.t[2])}${x.t[1]?" · emitida em "+esc(x.t[1]):""}${x.t[8]?" · "+esc(x.t[8]):""}</div>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <button class="btn peq" data-pagar="${esc(x.v[0])}">Lançar pagamento</button>
+        <button class="btn peq sec" data-editar="${x.linha}">Editar</button>
+      </div></div>`; }).join("") : `<div class="sub">Nenhuma nota cadastrada.</div>`;
+  document.querySelectorAll("[data-pagar]").forEach(b=>b.onclick=()=>abrirPagamento(b.dataset.pagar));
+  document.querySelectorAll("[data-editar]").forEach(b=>b.onclick=()=>abrirNota(Number(b.dataset.editar)));
+  $("nPags").innerHTML = pagamentos.length ? pagamentos.slice().reverse().map(x=>`
+    <div class="lin"><span><b>NF ${esc(x.t[1])}</b> · ${esc(x.t[0])}${x.t[3]?"<br><span class='sub'>"+esc(x.t[3])+"</span>":""}</span>
+    <span style="text-align:right"><b>${esc(x.t[2])}</b><br><a href="#" data-excluir="${x.linha}" class="sub">excluir</a></span></div>`).join("")
+    : "Nenhum pagamento lançado ainda.";
+  document.querySelectorAll("[data-excluir]").forEach(a=>a.onclick=async ev=>{
+    ev.preventDefault(); if(!confirm("Excluir este pagamento da planilha?")) return;
+    carregando(true);
+    try{ await planilha.escrever(NF_SHEET, `K${a.dataset.excluir}:N${a.dataset.excluir}`, [["","","",""]]); aviso("Pagamento excluído"); await carregarNotas(); }
+    catch(e){ aviso("Erro: "+e.message,true); } finally{ carregando(false); }
+  });
+}
+function abrirPagamento(nf){
+  $("pNF").innerHTML = notas.map(x=>`<option value="${esc(x.v[0])}">NF ${esc(x.t[0])} · ${Number(x.v[5])>0.005?"falta "+esc(x.t[5]):"quitada"}</option>`).join("");
+  const aberta = notas.find(x=>Number(x.v[5])>0.005);
+  $("pNF").value = String(nf!=null ? nf : (aberta ? aberta.v[0] : notas[0].v[0]));
+  $("pData").value = hoje(); $("pValor").value=""; $("pObs").value="";
+  atualizaFalta(); $("mdPag").classList.add("on");
+}
+function atualizaFalta(){ const x=notas.find(n=>String(n.v[0])===$("pNF").value); $("pFalta").textContent = x?`Valor da nota ${x.t[3]} · já recebido ${x.t[4]} · falta ${x.t[5]}`:""; }
+$("pNF").onchange = atualizaFalta;
+$("btnPag").onclick = ()=>{ if(!notas.length) return aviso("Cadastre uma nota primeiro.",true); abrirPagamento(); };
+$("btnSalvarPag").onclick = async ()=>{
+  const valor = numBR($("pValor").value);
+  if (!(valor>0)) return aviso("Informe o valor recebido.", true);
+  if (!$("pData").value) return aviso("Informe a data.", true);
+  carregando(true);
+  try{
+    const p = await planilha.ler(NF_SHEET,"K6:N205");
+    const i = p.values.findIndex(v=>v.every(c=>c===""));
+    if (i<0) throw new Error("tabela de pagamentos cheia");
+    await planilha.escrever(NF_SHEET, `K${6+i}:N${6+i}`, [[serial($("pData").value), Number($("pNF").value), valor, $("pObs").value]]);
+    $("mdPag").classList.remove("on"); aviso("Pagamento lançado ✓"); await carregarNotas();
+  }catch(e){ aviso("Não salvou: "+e.message, true); } finally{ carregando(false); }
+};
+let notaEditando = null;
+function abrirNota(linha){
+  notaEditando = linha||null;
+  const x = linha ? notas.find(n=>n.linha===linha) : null;
+  $("ntTitulo").textContent = x ? `Editar NF ${x.t[0]}` : "Nova nota";
+  $("ntNum").value = x? x.v[0] : ""; $("ntSit").value = x? (x.v[2]||"Emitida") : "Emitida";
+  $("ntData").value = x && typeof x.v[1]==="number" ? (()=>{const [d,m,y]=deSerial(x.v[1]).split("/");return `${y}-${m}-${d}`;})() : "";
+  $("ntValor").value = x? String(x.v[3]).replace(".",",") : ""; $("ntObs").value = x? (x.v[8]||"") : "";
+  $("mdNota").classList.add("on");
+}
+$("btnNovaNota").onclick = ()=>abrirNota();
+$("btnSalvarNota").onclick = async ()=>{
+  const num = Number($("ntNum").value), valor = numBR($("ntValor").value);
+  if (!num) return aviso("Informe o número da NF.", true);
+  if (!(valor>0)) return aviso("Informe o valor da nota.", true);
+  if (notas.some(n=>Number(n.v[0])===num && n.linha!==notaEditando)) return aviso("Já existe uma nota com esse número.", true);
+  carregando(true);
+  try{
+    let linha = notaEditando;
+    if (!linha){ const n = await planilha.ler(NF_SHEET,"A6:A35"); const i=n.values.findIndex(v=>v[0]===""); if(i<0) throw new Error("tabela de notas cheia"); linha=6+i; }
+    await planilha.escrever(NF_SHEET, `A${linha}:D${linha}`, [[num, $("ntData").value?serial($("ntData").value):"", $("ntSit").value, valor]]);
+    await planilha.escrever(NF_SHEET, `I${linha}`, [[$("ntObs").value]]);
+    $("mdNota").classList.remove("on"); aviso("Nota salva ✓"); await carregarNotas();
+  }catch(e){ aviso("Não salvou: "+e.message, true); } finally{ carregando(false); }
+};
+
+/* ================= Tela Ano ================= */
+async function carregarAno(){
+  const r = await planilha.ler("Resumo","A5:K18"); const T=r.text;
+  $("aTabela").innerHTML = `<tr><th>Mês</th><th>HE (h)</th><th>Valor HE</th><th>Total a receber</th><th>6%</th></tr>`
+    + T.map((t,i)=>`<tr${i===T.length-1?' style="font-weight:700"':""}><td>${esc(t[0])}</td><td>${esc(t[5])}</td><td>${esc(t[7])}</td><td>${esc(t[9])}</td><td>${esc(t[10])}</td></tr>`).join("");
+  $("aConta").textContent = DEMO ? "Modo demonstração" : `Conectado como ${conta?.username||""} · planilha: ${localStorage.getItem("arquivoNome")||""}`;
+}
+$("btnTrocarArq").onclick = ()=>{ localStorage.removeItem("arquivoId"); arquivoId=null; escolherArquivo(); };
+$("btnSair").onclick = ()=>{ localStorage.removeItem("arquivoId"); if(!DEMO) cliente.logoutRedirect(); };
+
+/* ================= Escolher arquivo ================= */
+async function escolherArquivo(termo="Controle_de_Horas"){
+  mostrar("Arquivo"); $("listaArquivos").textContent="Procurando no OneDrive...";
+  try{
+    const r = await graph(`/me/drive/root/search(q='${encodeURIComponent(termo.replace(/'/g,"''"))}')?$select=id,name,parentReference,lastModifiedDateTime&$top=50`);
+    const xs = (r.value||[]).filter(f=>/\.xlsx$/i.test(f.name));
+    if (!xs.length){ $("listaArquivos").textContent="Não achei nenhuma planilha com esse nome no seu OneDrive."; return; }
+    if (xs.length===1 && termo==="Controle_de_Horas") return usarArquivo(xs[0]);
+    $("listaArquivos").innerHTML = xs.map((f,i)=>`<button class="btn sec" data-i="${i}">${esc(f.name)}<br><span class="sub">${esc(f.parentReference?.path?.replace("/drive/root:","")||"/")}</span></button>`).join("");
+    document.querySelectorAll("#listaArquivos [data-i]").forEach(b=>b.onclick=()=>usarArquivo(xs[Number(b.dataset.i)]));
+  }catch(e){ $("listaArquivos").textContent="Erro ao procurar: "+e.message; }
+}
+async function usarArquivo(f){
+  arquivoId=f.id; localStorage.setItem("arquivoId",f.id); localStorage.setItem("arquivoNome",f.name);
+  try{ await planilha.ler(NF_SHEET,"A5"); }
+  catch(e){ aviso("Essa planilha não tem a aba 'Notas Fiscais'. Escolha a planilha certa.", true); }
+  mostrar("Dia");
+}
+$("btnBuscar").onclick = ()=>escolherArquivo($("buscaArq").value.trim()||"Controle_de_Horas");
+
+/* ================= Modo demonstração (?demo) ================= */
+const demo = (()=>{
+  const g = {}; const k=(a,r,c)=>`${a}!${r},${c}`;
+  const col = s=>[...s].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0);
+  const parse = e=>{ const [a,b=a]=e.split(":"); const p=x=>{const m=x.match(/([A-Z]+)(\d+)/); return [Number(m[2]),col(m[1])];}; return [p(a),p(b)]; };
+  return {
+    ler(aba,end){
+      const [[r1,c1],[r2,c2]] = parse(end); const values=[], text=[];
+      for(let r=r1;r<=r2;r++){ const lv=[],lt=[]; for(let c=c1;c<=c2;c++){ const v=g[k(aba,r,c)]; lv.push(v??""); lt.push(v==null?"":fmtDemo(aba,r,c,v)); } values.push(lv); text.push(lt); }
+      // resultados simulados
+      if (/^[A-Z][a-z]{2}-\d{4}$/.test(aba) && c1===1){ for(let i=0;i<values.length;i++){ const r=r1+i; const [y,mm]=[Number(aba.slice(4)), ABREV.indexOf(aba.slice(0,3))+1]; const dt=new Date(y,mm-1,r-4); const wd=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"][dt.getDay()]; text[i][1]=wd; text[i][2]= wd==="Sábado"||wd==="Domingo"?wd:"Normal"; const ent=values[i][3],sai=values[i][6]; const tot= ent!==""&&sai!==""? (sai-ent)-((values[i][5]||0)-(values[i][4]||0)) : 0; text[i][7]=tot?hhmm(tot):"-"; text[i][8]=text[i][2]==="Normal"?(wd==="Sexta"?"8:00":"9:00"):"-"; const prev=text[i][2]==="Normal"?(wd==="Sexta"?8:9)/24:0; text[i][9]=text[i][2]==="Normal"&&tot>prev?hhmm(tot-prev):"-"; text[i][10]=wd==="Sábado"&&tot?hhmm(tot):"-"; text[i][11]=wd==="Domingo"&&tot?hhmm(tot):"-"; } }
+      if (end==="O6:Q24") return {values:Array(19).fill(0).map((_,i)=>i===11?["",0.29,""]:["","",""]), text:[["Horas trabalhadas no mês","29:30",""],["Hora extra 50% (seg a sex)","2:30","R$ 255,68"],["Hora extra 70% (sábados)","4:00","R$ 463,64"],["Hora extra 100% (dom/feriados)","6:00","R$ 818,16"],["Total de horas extras","12:30","R$ 1.537,48"],["Salário fixo","","R$ 15.000,00"],["TOTAL A RECEBER","","R$ 16.537,48"],["","",""],["","",""],["Meta do mês","43:00",""],["Realizado","12:30",""],["% da meta atingido","29%",""],["Falta para a meta","30:30",""],["","",""],["","",""],["Base","","R$ 16.537,48"],["Taxa","","6,0%"],["Valor da contadora (6%)","","R$ 992,25"],["Total + 6%","","R$ 17.529,72"]]};
+      if (aba===NF_SHEET && end==="A6:I35"){ const ns=[[52,6995.3,6995.3,"Pago"],[53,13500,0,"Em aberto"],[5,24176.29,0,"Em aberto"],[6,18180.85,8180.05,"Pago parcial"]]; return {values:Array(30).fill(0).map((_,i)=>ns[i]?[ns[i][0],"","Emitida",ns[i][1],ns[i][2],ns[i][1]-ns[i][2],ns[i][2]/ns[i][1],ns[i][3],""]:Array(9).fill("")), text:Array(30).fill(0).map((_,i)=>ns[i]?[String(ns[i][0]),"","Emitida",brl(ns[i][1]),ns[i][2]?brl(ns[i][2]):"-",ns[i][1]-ns[i][2]?brl(ns[i][1]-ns[i][2]):"-",Math.round(ns[i][2]/ns[i][1]*100)+"%",ns[i][3],""]:Array(9).fill(""))}; }
+      if (aba===NF_SHEET && end==="K6:N205"){ const v=Array(200).fill(0).map(()=>["","","",""]); v[0]=[46361,6,8180.05,""]; v[1]=[46364,52,6995.3,""]; return {values:v,text:v.map(x=>x[0]===""?["","","",""]:[deSerial(x[0]),String(x[1]),brl(x[2]),""])}; }
+      if (aba===NF_SHEET && end==="P5:Q14") return {values:[], text:[["","R$ 62.852,44"],["","R$ 15.175,35"],["","R$ 47.677,09"],["","-"],["","R$ 47.677,09"]]};
+      if (aba==="Resumo") return {values:[], text:PERIODO.map(([y,m],i)=>[`${ABREV[m-1]}/${y}`,"","","","",i===1?"12,5":"-","43,0",i===1?"R$ 1.537,48":"-","R$ 15.000,00",i===1?"R$ 16.537,48":"R$ 15.000,00",i===1?"R$ 992,25":"R$ 900,00"]).concat([["TOTAL","","","","","12,5","559,0","R$ 1.537,48","R$ 195.000,00","R$ 196.537,48","R$ 11.792,25"]])};
+      return {values, text};
+    },
+    escrever(aba,end,vals){ const [[r1,c1]] = parse(end); vals.forEach((l,i)=>l.forEach((v,j)=>{ if(v==="") delete g[k(aba,r1+i,c1+j)]; else g[k(aba,r1+i,c1+j)]=v; })); }
+  };
+  function fmtDemo(aba,r,c,v){ if (c>=4&&c<=7&&typeof v==="number") return fracaoParaHora(v); return String(v); }
+})();
+/* ================= Início ================= */
+$("btnLogin").onclick = ()=>cliente.loginRedirect({scopes:SCOPES});
+(async function(){
+  if (DEMO){ mostrar("Dia"); return; }
+  if (!window.msal){ document.querySelector("main").innerHTML='<div class="card">Não consegui carregar o login da Microsoft. Verifique a internet e recarregue a página.</div>'; return; }
+  carregando(true);
+  try{
+    const logado = await iniciarLogin();
+    if (!logado) return mostrar("Login");
+    if (!arquivoId) return escolherArquivo();
+    mostrar("Dia");
+  }catch(e){ console.error(e); aviso("Erro no login: "+e.message, true); mostrar("Login"); }
+  finally{ carregando(false); }
+})();
+
+</script>
+</body>
+</html>
