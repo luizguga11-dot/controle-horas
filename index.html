@@ -69,6 +69,23 @@
   .modal.on{display:flex}
   .modal .caixa{background:#fff;width:100%;max-width:560px;margin:0 auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
   .modal h3{margin:0 0 6px;color:var(--azul)}
+  /* Relatório (fica igual na tela e no PDF) */
+  #relDoc{width:740px;background:#fff;color:#000;font:12px/1.35 Arial,sans-serif;padding:18px}
+  #relDoc h1{font-size:18px;margin:0 0 2px}
+  #relDoc .info{margin:5px 0}
+  #relDoc .info b{display:inline-block;min-width:140px}
+  #relDoc table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}
+  #relDoc th{background:#7030A0;color:#fff;padding:4px;border:1px solid #999;text-align:center;font-weight:700}
+  #relDoc td{border:1px solid #999;padding:1px 5px;text-align:center;height:19px}
+  #relDoc td.e{text-align:left}
+  #relDoc td.d{text-align:right}
+  #relDoc td.dia{color:#7030A0;font-weight:700}
+  #relDoc tr.sab td{background:#FCE4D6}
+  #relDoc tr.dom td{background:#F8CBAD}
+  #relDoc tr.tot td{font-weight:700;background:#F2F2F2}
+  #relDoc tr.nota td{font-weight:700;font-size:14px;background:#EEE6F2}
+  #relDoc .vermelho{color:#C00000;font-weight:700}
+  #relDoc .rodape{color:#595959;font-size:10px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -113,8 +130,9 @@
         <div><label for="dVol">3. Volta do intervalo</label><input type="time" id="dVol"></div>
         <div><label for="dSai">4. Saída</label><input type="time" id="dSai"></div>
       </div>
-      <label for="dObs">Observação</label>
-      <input id="dObs" placeholder="opcional">
+      <label for="dObs">Obra</label>
+      <input id="dObs" list="listaObras" placeholder="ex.: Valparaíso-GO" autocomplete="off">
+      <datalist id="listaObras"></datalist>
       <button class="btn" id="btnSalvarDia">Salvar na planilha</button>
       <button class="btn sec" id="btnLimparDia">Apagar este dia</button>
     </div>
@@ -165,6 +183,16 @@
     </div>
   </section>
 
+  <!-- Relatório -->
+  <section id="telaRel" class="oculto">
+    <div class="card">
+      <h2>Relatório mensal de obra</h2>
+      <div class="sub">Escolha o mês lá em cima. O relatório é montado com o que está na planilha.</div>
+      <button class="btn" id="btnPDF">Compartilhar PDF</button>
+    </div>
+    <div class="card" style="padding:8px;overflow:hidden"><div id="relWrap"><div id="relDoc"></div></div></div>
+  </section>
+
   <!-- Ano -->
   <section id="telaAno" class="oculto">
     <div class="card">
@@ -184,6 +212,7 @@
   <button data-tela="Dia" class="ativo"><span>🕒</span>Dia</button>
   <button data-tela="Mes"><span>📅</span>Mês</button>
   <button data-tela="Notas"><span>🧾</span>Notas</button>
+  <button data-tela="Rel"><span>📄</span>Relatório</button>
   <button data-tela="Ano"><span>📊</span>Ano</button>
 </nav>
 
@@ -293,9 +322,9 @@ const planilha = {
 /* ================= Estado / navegação ================= */
 let telaAtual = "Dia";
 function mostrar(t){
-  ["Login","Arquivo","Dia","Mes","Notas","Ano"].forEach(x=>$("tela"+x).classList.toggle("oculto",x!==t));
-  const app = ["Dia","Mes","Notas","Ano"].includes(t);
-  $("nav").classList.toggle("oculto",!app); $("selMes").classList.toggle("oculto",!(t==="Mes"));
+  ["Login","Arquivo","Dia","Mes","Notas","Rel","Ano"].forEach(x=>$("tela"+x).classList.toggle("oculto",x!==t));
+  const app = ["Dia","Mes","Notas","Rel","Ano"].includes(t);
+  $("nav").classList.toggle("oculto",!app); $("selMes").classList.toggle("oculto",!(t==="Mes"||t==="Rel"));
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("ativo",b.dataset.tela===t));
   if (app) { telaAtual=t; carregarTela(t); }
 }
@@ -304,7 +333,7 @@ document.querySelectorAll("[data-fechar]").forEach(b=>b.onclick=()=>b.closest(".
 
 PERIODO.forEach(([y,m])=>{ const o=document.createElement("option"); o.value=`${y}-${m}`; o.textContent=`${ABREV[m-1]}/${y}`; $("selMes").appendChild(o); });
 (function(){ const d=new Date(); const v=`${d.getFullYear()}-${d.getMonth()+1}`; $("selMes").value = [...$("selMes").options].some(o=>o.value===v)? v : "2026-12"; })();
-$("selMes").onchange=()=>carregarTela("Mes");
+$("selMes").onchange=()=>{ pdfPronto=null; $("btnPDF").textContent="Compartilhar PDF"; carregarTela(telaAtual); };
 
 async function carregarTela(t){
   carregando(true);
@@ -313,7 +342,10 @@ async function carregarTela(t){
     if (t==="Mes") await carregarMes();
     if (t==="Notas") await carregarNotas();
     if (t==="Ano") await carregarAno();
-  }catch(e){ console.error(e); aviso("Erro ao ler a planilha: "+e.message, true); }
+    if (t==="Rel") await carregarRel();
+  }catch(e){ console.error(e);
+    if (!DEMO && /not ?found|itemNotFound|could not be found/i.test(e.message)) { localStorage.removeItem("arquivoId"); arquivoId=null; aviso("Não achei a planilha, procurando de novo...", true); return escolherArquivo(); }
+    aviso("Erro ao ler a planilha: "+e.message, true); }
   finally{ carregando(false); }
 }
 
@@ -345,7 +377,8 @@ $("btnSalvarDia").onclick = async ()=>{
   carregando(true);
   try{
     await planilha.escrever(p.aba, `D${p.linha}:G${p.linha}`, [[horaParaFracao($("dEnt").value), horaParaFracao($("dIni").value), horaParaFracao($("dVol").value), horaParaFracao($("dSai").value)]]);
-    await planilha.escrever(p.aba, `M${p.linha}`, [[$("dObs").value]]);
+    await planilha.escrever(p.aba, `M${p.linha}`, [[$("dObs").value.trim()]]);
+    lembrarObra($("dObs").value.trim());
     aviso("Dia salvo na planilha ✓");
     await carregarDia();
   }catch(e){ aviso("Não salvou: "+e.message, true); }
@@ -473,6 +506,78 @@ $("btnSalvarNota").onclick = async ()=>{
   }catch(e){ aviso("Não salvou: "+e.message, true); } finally{ carregando(false); }
 };
 
+/* ================= Obras (sugestões) ================= */
+function obrasSalvas(){ try{ return JSON.parse(localStorage.getItem("obras")||"[]"); }catch{ return []; } }
+function lembrarObra(o){ if(!o) return; const l=[o].concat(obrasSalvas().filter(x=>x.toLowerCase()!==o.toLowerCase())).slice(0,12); localStorage.setItem("obras",JSON.stringify(l)); preencherObras(); }
+function preencherObras(){ $("listaObras").innerHTML = obrasSalvas().map(o=>`<option value="${esc(o)}">`).join(""); }
+preencherObras();
+
+/* ================= Tela Relatório ================= */
+const MESES_MIN = MESES.map(m=>m.toLowerCase());
+let relNome = "relatorio";
+async function carregarRel(){
+  const [y,m] = $("selMes").value.split("-").map(Number);
+  const aba = abaDoMes(y,m); const nd = new Date(y,m,0).getDate();
+  const [dias, res, cfg] = await Promise.all([ planilha.ler(aba,`A5:M${4+nd}`), planilha.ler(aba,"O6:Q24"), planilha.ler("Configurações","B4:B16") ]);
+  const T = res.text, C = cfg.text.map(r=>r[0]);
+  const empresa = C[11]||"", cnpj = C[12]||"";
+  const linhas = dias.values.map((v,i)=>({v, t:dias.text[i]}));
+  const trab = linhas.filter(x=>Number(x.v[7])>0);
+  const obras = []; linhas.forEach(x=>{ const o=String(x.v[12]||"").trim(); if(o && !obras.some(z=>z.toLowerCase()===o.toLowerCase())) obras.push(o); });
+  obras.forEach(o=>{ if(!obrasSalvas().includes(o)) lembrarObra(o); });
+  const sab = trab.filter(x=>x.t[2]==="Sábado").length, dom = trab.filter(x=>x.t[2]==="Domingo"||x.t[2]==="Feriado").length;
+  const somaHE = x => (Number(x.v[9])||0)+(Number(x.v[10])||0)+(Number(x.v[11])||0);
+  relNome = `Relatorio_${MESES[m-1]}_${y}`;
+  $("relDoc").innerHTML = `
+    <h1>RELATÓRIO MENSAL DE OBRA – ${MESES_MIN[m-1]}/${y}</h1>
+    <div><b>Empresa:</b> ${esc(empresa)} &nbsp;&nbsp; <b>CNPJ:</b> ${esc(cnpj)}</div>
+    <div class="info"><b>Local da Obra:</b> ${esc(obras.join(" + ")||"-")}</div>
+    <div class="info"><b>Dias Trabalhados:</b> ${trab.length} dias (incluindo ${sab} sábado${sab===1?"":"s"} e ${dom} domingo${dom===1?"":"s"}/feriado${dom===1?"":"s"})</div>
+    <div class="info"><b>Horas Extras Totais:</b> <span class="vermelho">${esc(T[4][1])}</span></div>
+    <table>
+      <tr><th style="text-align:left">Tipo de hora</th><th>Horas</th><th>Valor por hora</th><th>Valor</th></tr>
+      <tr><td class="e">Hora extra 50% (seg a sex)</td><td>${esc(T[1][1])}</td><td class="d">${esc(C[2])}</td><td class="d">${esc(T[1][2])}</td></tr>
+      <tr><td class="e">Hora extra 70% (sábados)</td><td>${esc(T[2][1])}</td><td class="d">${esc(C[3])}</td><td class="d">${esc(T[2][2])}</td></tr>
+      <tr><td class="e">Hora extra 100% (domingos e feriados)</td><td>${esc(T[3][1])}</td><td class="d">${esc(C[4])}</td><td class="d">${esc(T[3][2])}</td></tr>
+      <tr class="tot"><td class="e">Total de horas extras</td><td>${esc(T[4][1])}</td><td></td><td class="d">${esc(T[4][2])}</td></tr>
+      <tr><td class="e">Salário fixo</td><td></td><td></td><td class="d">${esc(T[5][2])}</td></tr>
+      <tr class="nota"><td class="e" colspan="3">VALOR TOTAL DA NOTA (salário + horas extras)</td><td class="d vermelho">${esc(T[6][2])}</td></tr>
+    </table>
+    <table>
+      <tr><th>Dia</th><th>Data</th><th>Entrada</th><th>Intervalo</th><th>Intervalo</th><th>Saída</th><th>Horas extra</th><th>Obra</th></tr>
+      ${linhas.map(x=>{ const tp=x.t[2]; const cl = tp==="Sábado"?"sab":(tp==="Domingo"||tp==="Feriado")?"dom":""; const he=somaHE(x);
+        return `<tr class="${cl}"><td class="dia">${esc(String(x.t[1]).slice(0,3))}</td><td>${esc(String(x.t[0]).slice(0,5))}</td>
+        <td>${fracaoParaHora(x.v[3])}</td><td>${fracaoParaHora(x.v[4])}</td><td>${fracaoParaHora(x.v[5])}</td><td>${fracaoParaHora(x.v[6])}</td>
+        <td>${he>0?hhmm(he):""}</td><td class="e">${esc(x.v[12]||"")}${tp==="Feriado"?' <span style="color:#8a2c0b">(feriado)</span>':""}</td></tr>`; }).join("")}
+    </table>
+    <div class="rodape">Valores por hora: normal ${esc(C[1])} · HE 50% ${esc(C[2])} · HE 70% (sábado) ${esc(C[3])} · HE 100% (domingo e feriado) ${esc(C[4])}</div>`;
+  ajustarRel();
+}
+function ajustarRel(){ const w=$("relWrap").parentElement.clientWidth-16; $("relWrap").style.zoom = Math.min(1, w/776); }
+window.addEventListener("resize", ()=>{ if(telaAtual==="Rel") ajustarRel(); });
+function carregarScript(src){ return new Promise((ok,erro)=>{ if([...document.scripts].some(s=>s.src===src)) return ok(); const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>erro(new Error("sem internet para gerar o PDF")); document.head.appendChild(s); }); }
+let pdfPronto = null;
+$("btnPDF").onclick = async ()=>{
+  if (pdfPronto) { const f=pdfPronto; pdfPronto=null; $("btnPDF").textContent="Compartilhar PDF"; navigator.share({files:[f], title:relNome}).catch(()=>{}); return; }
+  if (!$("relDoc").innerHTML.trim()) return aviso("Abra o relatório primeiro.", true);
+  carregando(true);
+  try{
+    await carregarScript("https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js");
+    const blob = await html2pdf().set({ margin:[8,8,8,8], filename:relNome+".pdf", image:{type:"jpeg",quality:0.95},
+      html2canvas:{scale:2, useCORS:true, windowWidth:780}, jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["avoid-all"]} })
+      .from($("relDoc")).outputPdf("blob");
+    const arq = new File([blob], relNome+".pdf", {type:"application/pdf"});
+    if (navigator.canShare && navigator.canShare({files:[arq]})) {
+      try { await navigator.share({files:[arq], title:relNome}); }
+      catch(e){ if (e.name==="NotAllowedError"){ pdfPronto=arq; $("btnPDF").textContent="PDF pronto · toque para enviar"; aviso("PDF pronto! Toque no botão de novo para enviar."); } else if (e.name!=="AbortError") throw e; }
+    } else {
+      const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=relNome+".pdf"; document.body.appendChild(a); a.click(); a.remove();
+      aviso("PDF baixado ✓");
+    }
+  }catch(e){ aviso("Não consegui gerar o PDF: "+e.message, true); }
+  finally{ carregando(false); }
+};
+
 /* ================= Tela Ano ================= */
 async function carregarAno(){
   const r = await planilha.ler("Resumo","A5:K18"); const T=r.text;
@@ -518,6 +623,7 @@ const demo = (()=>{
       if (aba===NF_SHEET && end==="A6:I35"){ const ns=[[52,6995.3,6995.3,"Pago"],[53,13500,0,"Em aberto"],[5,24176.29,0,"Em aberto"],[6,18180.85,8180.05,"Pago parcial"]]; return {values:Array(30).fill(0).map((_,i)=>ns[i]?[ns[i][0],"","Emitida",ns[i][1],ns[i][2],ns[i][1]-ns[i][2],ns[i][2]/ns[i][1],ns[i][3],""]:Array(9).fill("")), text:Array(30).fill(0).map((_,i)=>ns[i]?[String(ns[i][0]),"","Emitida",brl(ns[i][1]),ns[i][2]?brl(ns[i][2]):"-",ns[i][1]-ns[i][2]?brl(ns[i][1]-ns[i][2]):"-",Math.round(ns[i][2]/ns[i][1]*100)+"%",ns[i][3],""]:Array(9).fill(""))}; }
       if (aba===NF_SHEET && end==="K6:N205"){ const v=Array(200).fill(0).map(()=>["","","",""]); v[0]=[46361,6,8180.05,""]; v[1]=[46364,52,6995.3,""]; return {values:v,text:v.map(x=>x[0]===""?["","","",""]:[deSerial(x[0]),String(x[1]),brl(x[2]),""])}; }
       if (aba===NF_SHEET && end==="P5:Q14") return {values:[], text:[["","R$ 62.852,44"],["","R$ 15.175,35"],["","R$ 47.677,09"],["","-"],["","R$ 47.677,09"]]};
+      if (aba==="Configurações") return {values:[], text:[["R$ 15.000,00"],["R$ 68,18"],["R$ 102,27"],["R$ 115,91"],["R$ 136,36"],[""],["9:00"],["8:00"],[""],["43:00"],["6,0%"],["2G-TOPOGRAFIA"],["54.560.881/0001-24"]]};
       if (aba==="Resumo") return {values:[], text:PERIODO.map(([y,m],i)=>[`${ABREV[m-1]}/${y}`,"","","","",i===1?"12,5":"-","43,0",i===1?"R$ 1.537,48":"-","R$ 15.000,00",i===1?"R$ 16.537,48":"R$ 15.000,00",i===1?"R$ 992,25":"R$ 900,00"]).concat([["TOTAL","","","","","12,5","559,0","R$ 1.537,48","R$ 195.000,00","R$ 196.537,48","R$ 11.792,25"]])};
       return {values, text};
     },
